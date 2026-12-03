@@ -1,164 +1,131 @@
-# Тестовое задание backend разработчик UTF.tech
+# Restaurant Menu API
 
-Стек Django\DRF
+Решение тестового задания на Django и Django REST Framework. Исходная формулировка находится в [TASK.md](TASK.md).
 
-Даны модели "Категория Блюд" и "Блюдо" для ресторана.
+API возвращает категории меню вместе с опубликованными блюдами.
 
-Даны сериализаторы.
+## Стек
 
-В выборку попадают только Блюда у которых `is_publish=True`.
+- Python 3.12
+- Django 6.1
+- Django REST Framework
+- django-model-utils
+- Poetry
+- SQLite по умолчанию; PostgreSQL при настройке переменных окружения
 
-Если в категории нет блюд (или все блюда данной категории имеют `is_publish=False`) - не включаем ее в выборку.
+## Быстрый запуск
 
-Запрос в БД сделать любым удобным способом:
+```powershell
+poetry install
+poetry run python manage.py migrate
+poetry run python manage.py runserver
+```
 
-Django ORM (предпочтительно), Raw SQL, Sqlalchemy…
+API будет доступно по адресу:
 
-Написать View который вернет для API `127.0.0.1/api/v1/foods/`
+```text
+http://127.0.0.1:8000/api/v1/foods/
+```
 
-JSON следующего формата:
+Новая база данных пуста, поэтому до добавления блюд endpoint вернёт `[]`.
+
+Для локального запуска используется ключ разработки. В другом окружении задайте DJANGO_DEBUG=0 и собственный DJANGO_SECRET_KEY через переменные окружения. .env.example показывает названия переменных, которые нужно задать. Если не создавать .env и не задавать переменные окружения, проект запустится с настройками по умолчанию.
+
+## Демонстрационные данные
+
+После миграций выполните:
+
+```powershell
+poetry run python manage.py seed_demo
+```
+
+Команда создаёт опубликованные и скрытые блюда, пустую категорию, категорию только со скрытыми блюдами и связь между дополнительными товарами. Повторный запуск обновляет те же демонстрационные записи без дублирования. Остальные данные в базе команда не удаляет.
+
+## Поведение API
+
+`GET /api/v1/foods/` возвращает массив категорий. Категория появляется в ответе, только если в ней есть хотя бы одно блюдо с `is_publish=True`. В массив `foods` входят только опубликованные блюда.
+
+Категории отсортированы по `order_id`, затем по `id`. Блюда внутри категории отсортированы по `id`.
+
+Поле `cost` передаётся строкой с двумя десятичными знаками. Поле `additional` содержит список `internal_code` связанных товаров.
+
+Пример фрагмента ответа:
 
 ```json
 [
+  {
+    "id": 1,
+    "name_ru": "Напитки",
+    "name_en": null,
+    "name_ch": null,
+    "order_id": 10,
+    "foods": [
       {
-         "id":1,
-         "name_ru":"Напитки",
-         "name_en":null,
-         "name_ch":null,
-         "order_id":10,
-         "foods":[
-            {
-               "internal_code":100,
-               "code":1,
-               "name_ru":"Чай",
-               "description_ru":"Чай 100 гр",
-               "description_en":null,
-               "description_ch":null,
-               "is_vegan":false,
-               "is_special":false,
-               "cost":"123.00",
-               "additional":[
-                  200
-               ]
-            },
-            {
-               "internal_code":200,
-               "code":2,
-               "name_ru":"Кола",
-               "description_ru":"Кола",
-               "description_en":null,
-               "description_ch":null,
-               "is_vegan":false,
-               "is_special":false,
-               "cost":"123.00",
-               "additional":[
-                  
-               ]
-            },
-            {
-               "internal_code":300,
-               "code":3,
-               "name_ru":"Спрайт",
-               "description_ru":"Спрайт",
-               "description_en":null,
-               "description_ch":null,
-               "is_vegan":false,
-               "is_special":false,
-               "cost":"123.00",
-               "additional":[
-                  
-               ]
-            },
-            {
-               "internal_code":400,
-               "code":4,
-               "name_ru":"Байкал",
-               "description_ru":"Байкал",
-               "description_en":null,
-               "description_ch":null,
-               "is_vegan":false,
-               "is_special":false,
-               "cost":"123.00",
-               "additional":[
-                  
-               ]
-            }
-         ]
-      },
-      {
-         "id":2,
-         "name_ru":"Выпечка",
-         "name_en":null,
-         "name_ch":null,
-         "order_id":20,
-         "foods":[...]
-      },
-      {...},
-      {...}
-   ]
+        "internal_code": 100,
+        "code": 1,
+        "name_ru": "Чай",
+        "description_ru": "Чай 100 гр",
+        "description_en": null,
+        "description_ch": null,
+        "is_vegan": false,
+        "is_special": false,
+        "cost": "123.00",
+        "additional": [200]
+      }
+    ]
+  }
+]
 ```
 
-```python
-#models.py
+## Работа с базой данных
 
-from django.db import models
-from model_utils.models import TimeStampedModel
-from rest_framework import serializers
+По умолчанию проект использует SQLite. Для PostgreSQL в `config/settings.py` подготовлено переключение через переменные окружения. Образец значений находится в `.env.example`.
 
-class FoodCategory(TimeStampedModel):
-    name_ru = models.CharField(verbose_name='Название на русском', max_length=255, unique=True)
-    name_en = models.CharField(verbose_name='Название на английском', max_length=255,
-                               unique=True, blank=True, null=True)
-    name_ch = models.CharField(verbose_name='Название на китайском', max_length=255,
-                               unique=True, blank=True, null=True)
-    order_id = models.SmallIntegerField(default=10, blank=True, null=True)
+Пример настройки в PowerShell:
 
-    def __str__(self):
-        return self.name_ru
+```powershell
+$env:DB_ENGINE = "postgresql"
+$env:POSTGRES_DB = "restaurant_menu"
+$env:POSTGRES_USER = "postgres"
+$env:POSTGRES_PASSWORD = "ваш_пароль"
+$env:POSTGRES_HOST = "127.0.0.1"
+$env:POSTGRES_PORT = "5432"
 
-    class Meta:
-        verbose_name = 'Раздел меню'
-        verbose_name_plural = 'Разделы меню'
-        ordering = ('name_ru', 'order_id')
-        
-
-class Food(TimeStampedModel):
-    category = models.ForeignKey(FoodCategory, verbose_name='Раздел меню',
-                                 related_name='food', on_delete=models.CASCADE)
-
-    is_vegan = models.BooleanField(verbose_name='Вегетарианское меню', default=False)
-    is_special = models.BooleanField(verbose_name='Специальное предложение', default=False)
-
-    code = models.IntegerField(verbose_name='Код поставщика')
-    internal_code = models.IntegerField(verbose_name='Код в приложении', unique=True, null=True, blank=True)
-
-    name_ru = models.CharField(verbose_name='Название на русском', max_length=255)
-    description_ru = models.CharField(verbose_name='Описание на русском', max_length=255, blank=True, null=True)
-    description_en = models.CharField(verbose_name='Описание на английском', max_length=255, blank=True, null=True)
-    description_ch = models.CharField(verbose_name='Описание на китайском', max_length=255, blank=True, null=True)
-
-    cost = models.DecimalField(verbose_name='Цена', max_digits=10, decimal_places=2)
-    
-    is_publish = models.BooleanField(verbose_name='Опубликовано', default=True)
-    
-    additional = models.ManyToManyField('self', verbose_name='Дополнительные товары', symmetrical=False,
-                                        related_name='additional_from', blank=True)
-    def __str__(self):
-        return self.name_ru
-        
-        
-class FoodSerializer(serializers.ModelSerializer):
-    additional = serializers.SlugRelatedField(many=True, read_only=True, slug_field='internal_code')
-
-    class Meta:
-        model = Food
-        fields = ('internal_code', 'code', 'name_ru', 'description_ru', 'description_en',
-                  'description_ch', 'is_vegan', 'is_special', 'cost', 'additional')
-
-class FoodListSerializer(serializers.ModelSerializer):
-    foods = FoodSerializer(source='food', many=True, read_only=True)
-
-    class Meta:
-        model = FoodCategory
-        fields = ('id', 'name_ru', 'name_en', 'name_ch', 'order_id', 'foods')
+poetry run python manage.py migrate
+poetry run python manage.py seed_demo
+poetry run python manage.py runserver
 ```
+
+База данных и пользователь PostgreSQL должны быть созданы заранее. Файл `.env.example` служит образцом и не загружается автоматически. Если `DB_ENGINE` не задан, используется SQLite.
+
+## Как устроена выборка
+
+Выборка реализована через Django ORM. Категории фильтруются по наличию опубликованных блюд; `distinct()` исключает дубли категорий после соединения таблиц. `Prefetch` загружает в каждую категорию только опубликованные блюда и заранее получает их связи `additional`.
+
+При таком запросе число обращений к БД не растёт вместе с количеством категорий и блюд: нет отдельного запроса для каждой категории или каждого товара.
+
+## Администрирование
+
+Для создания учётной записи администратора выполните:
+
+```powershell
+poetry run python manage.py createsuperuser
+```
+
+Админка доступна по адресу `http://127.0.0.1:8000/admin/`. В ней можно редактировать категории и блюда, менять статус публикации из списка блюд, фильтровать записи и выбирать дополнительные товары через поиск.
+
+## Тесты
+
+Запуск:
+
+```powershell
+poetry run python manage.py test foods
+```
+
+Три теста проверяют наиболее важные требования:
+
+1. Пустые категории и категории только со скрытыми блюдами исключаются; скрытые блюда не попадают в видимую категорию.
+2. Цена передаётся строкой `"123.00"`, а `additional` содержит `internal_code` связанного товара.
+3. При увеличении числа категорий и блюд API выполняет три SQL-запроса, что защищает от проблемы N+1.
+
+Результат локального запуска: **3 теста пройдены**, ошибок нет. Django создаёт для них отдельную временную базу и удаляет её после завершения.
